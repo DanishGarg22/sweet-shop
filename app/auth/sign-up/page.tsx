@@ -1,7 +1,6 @@
 "use client"
 
 import type React from "react"
-
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -23,7 +22,6 @@ export default function SignUpPage() {
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault()
-    const supabase = createClient()
     setIsLoading(true)
     setError(null)
 
@@ -39,22 +37,53 @@ export default function SignUpPage() {
       return
     }
 
+    console.log("Attempting sign up with:", email, fullName)
+
     try {
-      const { error } = await supabase.auth.signUp({
+      const supabase = createClient()
+      
+      const { data, error: signUpError } = await supabase.auth.signUp({
         email,
         password,
         options: {
-          emailRedirectTo: process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL || `${window.location.origin}/dashboard`,
+          emailRedirectTo: `${window.location.origin}/dashboard`,
           data: {
             full_name: fullName,
             role: "user",
           },
         },
       })
-      if (error) throw error
-      router.push("/auth/sign-up-success")
-    } catch (error: unknown) {
-      setError(error instanceof Error ? error.message : "An error occurred")
+
+      console.log("Sign up response:", { data, error: signUpError })
+
+      if (signUpError) {
+        console.error("Sign up error:", signUpError)
+        throw signUpError
+      }
+
+      if (data.user) {
+        console.log("Sign up successful, user created:", data.user.id)
+        
+        // Check if email confirmation is required
+        if (data.user.confirmed_at) {
+          // User is confirmed, redirect to dashboard
+          window.location.href = "/dashboard"
+        } else {
+          // Email confirmation required
+          router.push("/auth/sign-up-success")
+        }
+      }
+      
+    } catch (error: any) {
+      console.error("Sign up error:", error)
+      
+      if (error.message.includes("User already registered")) {
+        setError("This email is already registered. Please sign in instead.")
+      } else if (error.message.includes("Password should be at least 6 characters")) {
+        setError("Password must be at least 6 characters long.")
+      } else {
+        setError(error?.message || "An error occurred during sign up. Please try again.")
+      }
     } finally {
       setIsLoading(false)
     }
@@ -86,6 +115,7 @@ export default function SignUpPage() {
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
+                    disabled={isLoading}
                   />
                 </div>
                 <div className="grid gap-2">
@@ -97,6 +127,7 @@ export default function SignUpPage() {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    disabled={isLoading}
                   />
                 </div>
                 <div className="grid gap-2">
@@ -107,6 +138,8 @@ export default function SignUpPage() {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    disabled={isLoading}
+                    minLength={6}
                   />
                 </div>
                 <div className="grid gap-2">
@@ -117,9 +150,15 @@ export default function SignUpPage() {
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
+                    disabled={isLoading}
+                    minLength={6}
                   />
                 </div>
-                {error && <p className="text-sm text-destructive text-center">{error}</p>}
+                {error && (
+                  <div className="p-3 text-sm text-destructive bg-destructive/10 rounded-md">
+                    {error}
+                  </div>
+                )}
                 <Button type="submit" className="w-full" disabled={isLoading}>
                   {isLoading ? "Creating account..." : "Sign Up"}
                 </Button>

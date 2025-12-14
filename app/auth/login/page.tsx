@@ -1,7 +1,6 @@
 "use client"
 
 import type React from "react"
-
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -21,20 +20,46 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
-    const supabase = createClient()
     setIsLoading(true)
     setError(null)
 
+    console.log("Attempting login with:", email)
+
     try {
-      const { error } = await supabase.auth.signInWithPassword({
+      const supabase = createClient()
+      
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
         email,
         password,
       })
-      if (error) throw error
-      router.push("/dashboard")
-      router.refresh()
-    } catch (error: unknown) {
-      setError(error instanceof Error ? error.message : "An error occurred")
+
+      console.log("Sign in response:", { data, error: signInError })
+
+      if (signInError) {
+        console.error("Sign in error:", signInError)
+        throw signInError
+      }
+
+      if (!data.user) {
+        throw new Error("No user data returned")
+      }
+
+      console.log("Login successful, redirecting...")
+      
+      // Force a hard navigation and refresh
+      window.location.href = "/dashboard"
+      
+    } catch (error: any) {
+      console.error("Login error:", error)
+      
+      // Provide more specific error messages
+      if (error.message.includes("Invalid login credentials")) {
+        setError("Invalid email or password. Please try again.")
+      } else if (error.message.includes("Email not confirmed")) {
+        setError("Please confirm your email address before logging in. Check your inbox.")
+      } else {
+        setError(error?.message || "An error occurred during login. Please try again.")
+      }
     } finally {
       setIsLoading(false)
     }
@@ -66,6 +91,7 @@ export default function LoginPage() {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    disabled={isLoading}
                   />
                 </div>
                 <div className="grid gap-2">
@@ -76,9 +102,15 @@ export default function LoginPage() {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    disabled={isLoading}
+                    minLength={6}
                   />
                 </div>
-                {error && <p className="text-sm text-destructive text-center">{error}</p>}
+                {error && (
+                  <div className="p-3 text-sm text-destructive bg-destructive/10 rounded-md">
+                    {error}
+                  </div>
+                )}
                 <Button type="submit" className="w-full" disabled={isLoading}>
                   {isLoading ? "Signing in..." : "Sign In"}
                 </Button>
